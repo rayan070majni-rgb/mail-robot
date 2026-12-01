@@ -1,0 +1,28 @@
+name: envoi
+on:
+  schedule:
+    - cron: "17 7 * * 1-5"    # 8:17 Paris in winter: morning batches
+    - cron: "47 7 * * 1-5"    # backup if GitHub skipped the first one (stops at once if the morning is done)
+    - cron: "3 13 * * 1-5"    # 14:03: afternoon batches
+    - cron: "33 13 * * 1-5"   # backup
+  workflow_dispatch:
+    inputs:
+      essai:
+        type: boolean
+        default: false
+concurrency:
+  group: envoi
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 envoi.py ${{ inputs.essai && '--essai' || '' }}
+        env:
+          CLE_DONNEES: ${{ secrets.CLE_DONNEES }}
+          MDP_MAJNIR07: ${{ secrets.MDP_MAJNIR07 }}
+          MDP_RAYAN070: ${{ secrets.MDP_RAYAN070 }}

@@ -1,0 +1,25 @@
+name: lecture
+on:
+  schedule:
+    - cron: "*/30 6-19 * * *"   # every 30 minutes, 7:00 to 20:30 Paris
+  workflow_dispatch:
+    inputs:
+      essai:
+        type: boolean
+        default: false
+concurrency:
+  group: lecture
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  lecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 lecture.py ${{ inputs.essai && '--essai' || '' }}
+        env:
+          CLE_DONNEES: ${{ secrets.CLE_DONNEES }}
+          MDP_MAJNIR07: ${{ secrets.MDP_MAJNIR07 }}
+          MDP_RAYAN070: ${{ secrets.MDP_RAYAN070 }}
