@@ -60,7 +60,8 @@ def main():
     if ESSAI:
         c = prochain(file, env)
         print("aujourd'hui", len(du_jour()), "| restant en file", sum(1 for x in file if x["to"].lower() not in env["envoyes"]))
-        print("prochain:", c and (c["nom"], c["to"], c["fichier"]))
+        if not os.environ.get("GITHUB_ACTIONS"):      # GitHub logs are public: no name, no address there
+            print("prochain:", c and (c["nom"], c["to"], c["fichier"]))
         return
     # a run that starts less than 20 minutes after the last mail waits: the pause between batches always holds
     dernier = max((e["date"] for e in du_jour()), default=None)

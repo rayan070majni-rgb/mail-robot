@@ -141,6 +141,8 @@ def main():
             sujet = sujet or f"Stage : bilan du jour, {n} envoyées"
             lect["recaps"].append(jour)
     if ESSAI:
+        if os.environ.get("GITHUB_ACTIONS"):      # GitHub logs are public: counts only
+            print(len(nouveaux), "nouveaux retours (détail masqué)"); return
         print(sujet); print("\n".join(corps)); return
     if sujet and "--init" not in sys.argv:      # --init: marks what is already there as seen, without a digest
         m = EmailMessage()
