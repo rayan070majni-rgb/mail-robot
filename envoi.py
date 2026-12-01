@@ -52,8 +52,12 @@ def main():
     if t.weekday() >= 5 or jour in FERIES:
         print("pas de jour ouvré"); return
     cible, fin = MATIN if t.hour < 13 else SOIR
-    if not ESSAI and (t.hour < 8 or (t.hour, t.minute) >= fin):
+    if not ESSAI and (t.hour < 8 or (t.hour, t.minute) >= fin) and not (12, 30) <= (t.hour, t.minute) < (14, 0):
         print("hors des heures"); return
+    if not ESSAI and (12, 30) <= (t.hour, t.minute) < (14, 0):      # lunch: a run started now waits for 14:00
+        time.sleep(((14 - t.hour) * 60 - t.minute) * 60 - t.second)
+        t = maintenant()
+        cible, fin = SOIR
     file, env = charger("file", []), charger("envois", {"envoyes": {}})
     env["exclus"] = sorted(set(env.get("exclus", [])) | set(charger("envois_exclus", [])))   # bounces found by lecture.py
     du_jour = lambda: [e for e in env["envoyes"].values() if e["date"].startswith(jour)]
