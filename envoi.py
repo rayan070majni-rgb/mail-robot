@@ -12,7 +12,7 @@ from email.utils import formataddr, formatdate, make_msgid
 from commun import *
 
 LOT, PAUSE_LOT, ECART = 20, 20 * 60, (120, 240)
-MATIN, SOIR = (60, (12, 30)), (100, (17, 15))
+JOUR = (100, (19, 0))      # 100 a day, from 8:00 until 19:00 at the latest, no lunch break
 PAR_COMPTE = 50
 LIBRES = {"gmail.com", "orange.fr", "free.fr", "wanadoo.fr", "hotmail.com", "hotmail.fr", "yahoo.fr", "yahoo.com", "outlook.fr",
           "outlook.com", "sfr.fr", "laposte.net", "neuf.fr", "live.fr", "icloud.com"}
@@ -51,13 +51,9 @@ def main():
     jour = t.strftime("%Y-%m-%d")
     if t.weekday() >= 5 or jour in FERIES:
         print("pas de jour ouvré"); return
-    cible, fin = MATIN if t.hour < 13 else SOIR
-    if not ESSAI and (t.hour < 8 or (t.hour, t.minute) >= fin) and not (12, 30) <= (t.hour, t.minute) < (14, 0):
+    cible, fin = JOUR
+    if not ESSAI and (t.hour < 8 or (t.hour, t.minute) >= fin):
         print("hors des heures"); return
-    if not ESSAI and (12, 30) <= (t.hour, t.minute) < (14, 0):      # lunch: a run started now waits for 14:00
-        time.sleep(((14 - t.hour) * 60 - t.minute) * 60 - t.second)
-        t = maintenant()
-        cible, fin = SOIR
     file, env = charger("file", []), charger("envois", {"envoyes": {}})
     env["exclus"] = sorted(set(env.get("exclus", [])) | set(charger("envois_exclus", [])))   # bounces found by lecture.py
     du_jour = lambda: [e for e in env["envoyes"].values() if e["date"].startswith(jour)]
