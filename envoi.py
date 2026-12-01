@@ -71,6 +71,9 @@ def main():
             time.sleep(attente)
     conn = {}
     envoye = erreurs = 0
+    sans_mdp = {k for k in COMPTES if not os.environ.get(MDP[k])}
+    if len(sans_mdp) == len(COMPTES):
+        print("aucun mot de passe d'application : rien à envoyer"); return
     while True:
         n = len(du_jour())
         if n >= cible:
@@ -85,7 +88,7 @@ def main():
             print("file vide"); break
         par = {k: sum(1 for e in du_jour() if e["compte"] == k) for k in COMPTES}
         dernier_compte = max(du_jour(), key=lambda e: e["date"])["compte"] if du_jour() else None
-        libres = [k for k in COMPTES if par[k] < PAR_COMPTE and env.get("bloques", {}).get(k) != jour]
+        libres = [k for k in COMPTES if par[k] < PAR_COMPTE and env.get("bloques", {}).get(k) != jour and k not in sans_mdp]
         if not libres:
             print("quota des deux comptes atteint"); break
         compte = min(libres, key=lambda k: (par[k], k == dernier_compte))
@@ -105,7 +108,7 @@ def main():
             print("adresse refusée, suivante")
         except smtplib.SMTPAuthenticationError:
             print(f"connexion refusée pour le compte {list(COMPTES).index(compte) + 1} (mot de passe d'application ?)")
-            env.setdefault("bloques", {})[compte] = jour; conn.pop(compte, None); erreurs += 1
+            sans_mdp.add(compte); conn.pop(compte, None); erreurs += 1   # not saved: works again as soon as the password is fixed
         except (smtplib.SMTPDataError, smtplib.SMTPSenderRefused) as e:
             if re.search(rb"quota|limit|rate", getattr(e, "smtp_error", b"") or b"", re.I):
                 print(f"Gmail limite le compte {list(COMPTES).index(compte) + 1} aujourd'hui")
