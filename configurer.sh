@@ -5,8 +5,9 @@ set -e
 cd "$(dirname "$0")"
 REPO=$(git remote get-url origin | sed -E 's#.*github.com[:/](.*)\.git#\1#; s#.*github.com[:/](.*)#\1#')
 ENVF="../.env"
-read -s -p "Mot de passe d'application de majnir07@gmail.com : " A; echo
-read -s -p "Mot de passe d'application de rayan070majni@gmail.com : " B; echo
+demande() { osascript -e "text returned of (display dialog \"Colle le mot de passe d'application de $1 puis clique OK\" default answer \"\" with hidden answer with title \"Robot stage\" giving up after 600)"; }
+A=$(demande majnir07@gmail.com)
+B=$(demande rayan070majni@gmail.com)
 A=${A// /}; B=${B// /}
 for P in "majnir07@gmail.com:$A" "rayan070majni@gmail.com:$B"; do
   python3 - "$P" <<'PY'

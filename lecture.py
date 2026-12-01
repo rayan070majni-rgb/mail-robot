@@ -16,16 +16,22 @@ LIBRES = {"gmail.com", "orange.fr", "free.fr", "wanadoo.fr", "hotmail.com", "hot
 POSITIF = re.compile(r"entretien|rencontr|rendez[- ]vous|\brdv\b|appel(?:ez|er|le)|téléphon|telephon|joindre|passer nous voir|venir nous voir|"
                      r"passez|disponibilit|intéress|interess|convention|vos dates|quelles dates|quand (?:pourriez|êtes|seriez)|bienvenue|ok pour|"
                      r"d'accord|favorable|on peut|nous pouvons vous|n'hésitez pas à (?:passer|venir|appeler)", re.I)
-NEGATIF = re.compile(r"malheureusement|pas en mesure|ne (?:pouvons|pourrons|prenons|recrutons|sommes pas)|pas de stag|aucun stag|"
+NEGATIF = re.compile(r"bonne continuation|bonne chance dans vos recherches|toutefois|n'exer[cç]ons pas|pas véritablement|malheureusement|pas en mesure|ne (?:pouvons|pourrons|prenons|recrutons|sommes pas)|pas de stag|aucun stag|"
                      r"pas possible|pas donner suite|ne pas donner suite|regret|déjà (?:pourvu|un stagiaire|nos stagiaires)|complet|"
                      r"pas d'offre|pas de besoin|ne correspond", re.I)
+REDIRIGE = re.compile(r"adresse suivante|envoyer votre candidature (?:à|a|sur|via)|adresser votre candidature|merci de (?:postuler|candidater) (?:sur|via)|"
+                      r"transmettre votre candidature (?:à|a)|via notre site", re.I)
 ABSENCE = re.compile(r"absen|out of office|réponse automatique|reponse automatique|automatic reply|auto(?:matic)?[- ]?reply|congés|conges", re.I)
 ANTISPAM = re.compile(r"mailinblack|vade|altospam|anti-?spam|validez|confirmez que vous|vérification de l'expéditeur|cliquez ici", re.I)
-FAIRE = {"positif": "Réponds vite (ou appelle), c'est une ouverture.", "question": "Lis le mail et réponds-leur.",
+FAIRE = {"positif": "Réponds vite (ou appelle), c'est une ouverture.",
+         "redirection": "Ils demandent d'envoyer la candidature ailleurs (adresse ou site dans leur mail) : dis-le à Claude ou fais-le.", "question": "Lis le mail et réponds-leur.",
          "antispam": "Ouvre le mail et clique le lien de validation, sinon ta candidature n'arrive pas.",
          "absence": "Rien à faire : réponse automatique, ils liront à leur retour.",
          "refus": "Rien à faire.", "rebond": "Adresse fausse : rien à faire, elle est retirée de la liste."}
-ORDRE = ["positif", "question", "antispam", "refus", "absence", "rebond"]
+ORDRE = ["positif", "redirection", "question", "antispam", "refus", "absence", "rebond"]
+NOMS = {"positif": ("réponse positive", "réponses positives"), "redirection": ("redirection", "redirections"), "question": ("question", "questions"),
+        "antispam": ("anti-spam à valider", "anti-spam à valider"), "refus": ("refus", "refus"), "absence": ("absence", "absences"),
+        "rebond": ("adresse fausse", "adresses fausses")}
 
 
 def dec(v):
@@ -51,6 +57,19 @@ def texte(m):
             corps = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(style|script).*?</\1>|<br\s*/?>|</p>", "\n", t)))
     corps = re.split(r"\n\s*(?:Le .{5,120}a écrit|On .{5,120}wrote|De ?: |From: |-----Original|-------- Message|>)", "\n" + corps)[0]
     return re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n\n", corps)).strip()
+
+
+def trouver(brut, envoyes):
+    """Company an anti-spam challenge is about: our full recipient address quoted in it, else its own domain (never gmail.com & co)."""
+    b = brut.lower()
+    for a, e in envoyes.items():
+        if a in b:
+            return e["nom"]
+    for a, e in envoyes.items():
+        d = a.split("@")[1]
+        if d not in LIBRES and re.search(r"[@./]" + re.escape(d), b):
+            return e["nom"]
+    return None
 
 
 def dossiers(im):
@@ -88,6 +107,8 @@ def main():
                     continue
                 vus.add(mid)
                 exp = parseaddr(hm.get("From", ""))[1].lower()
+                if "@" not in exp:
+                    exp += "@?"
                 if exp in COMPTES.values():
                     continue
                 _, b = im.uid("fetch", uid, "(BODY.PEEK[])")
@@ -95,23 +116,33 @@ def main():
                 sujet, t = dec(m.get("Subject")), texte(m)
                 refs = set(re.findall(r"<[^>]+>", (m.get("In-Reply-To") or "") + " " + (m.get("References") or "")))
                 brut = b[0][1].decode("utf-8", "ignore")
+                for part in m.walk():      # parts are often base64: search the decoded text too
+                    try:
+                        brut += "\n" + part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "ignore")
+                    except Exception:
+                        pass
                 nom, cat = None, None
                 if re.search(r"mailer-daemon|postmaster", exp):
                     cible = next((a for a in envoyes if a in brut.lower()), None)
                     if cible:
                         nom, cat = envoyes[cible]["nom"], "rebond"
                         env.setdefault("exclus", []).append(cible)
+                elif ANTISPAM.search(exp):     # Mailinblack & co: find which company it is from the quoted address
+                    nom = trouver(brut, envoyes)
+                    if nom:
+                        cat = "antispam"
                 elif exp in envoyes or exp.split("@")[1] in par_dom or refs & nos_ids or "Stage de 7 semaines" in sujet:
                     nom = envoyes.get(exp, {}).get("nom") or par_dom.get(exp.split("@")[1]) or \
                           next((e["nom"] for e in envoyes.values() if e.get("message_id") in refs), None) or exp
                     auto = m.get("Auto-Submitted", "no") != "no" or m.get("X-Autoreply") or m.get("X-Autorespond")
                     cat = ("antispam" if ANTISPAM.search(sujet + " " + t[:1500]) and re.search(r"https?://", brut) and not POSITIF.search(t[:600]) else
                            "absence" if auto or ABSENCE.search(sujet) else
+                           "redirection" if REDIRIGE.search(t[:1500]) else
                            "refus" if NEGATIF.search(t[:1500]) else "positif" if POSITIF.search(t[:1500]) else "question")
-                elif ANTISPAM.search(sujet + " " + exp):
-                    cible = next((e["nom"] for a, e in envoyes.items() if a in brut.lower() or a.split("@")[1] in brut.lower()), None)
-                    if cible:
-                        nom, cat = cible, "antispam"
+                elif ANTISPAM.search(sujet):
+                    nom = trouver(brut, envoyes)
+                    if nom:
+                        cat = "antispam"
                 if cat:
                     nouveaux.append({"date": maintenant().isoformat(timespec="minutes"), "compte": compte, "de": exp, "nom": nom,
                                      "cat": cat, "sujet": sujet, "texte": t[:1500]})
@@ -121,7 +152,7 @@ def main():
     if nouveaux:
         nouveaux.sort(key=lambda x: ORDRE.index(x["cat"]))
         compte_cat = {c: [x for x in nouveaux if x["cat"] == c] for c in ORDRE}
-        bouts = [f"{len(v)} {'réponse positive' if c == 'positif' else c}{'s' if len(v) > 1 and c != 'positif' else ''}" for c, v in compte_cat.items() if v]
+        bouts = [f"{len(v)} {NOMS[c][len(v) > 1]}" for c, v in compte_cat.items() if v]
         tete = next((x["nom"] for x in nouveaux if x["cat"] in ("positif", "question")), None)
         sujet = "Stage : " + ", ".join(bouts) + (f" (dont {tete})" if tete else "")
         for x in nouveaux:
