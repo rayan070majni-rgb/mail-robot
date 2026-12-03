@@ -57,12 +57,15 @@ def publier(fichier, message):
     if not os.environ.get("GITHUB_ACTIONS"):
         return
     git = lambda *a: subprocess.run(["git", *a], cwd=ICI, capture_output=True, text=True)
+    git("config", "user.name", "bot"); git("config", "user.email", "bot@users.noreply.github.com")  # the rebase needs it too
     git("add", fichier)
     if git("diff", "--cached", "--quiet").returncode == 0:
         return
     git("-c", "user.name=bot", "-c", "user.email=bot@users.noreply.github.com", "commit", "-q", "-m", message)
     for essai in range(5):
-        git("pull", "-q", "--rebase")
+        if git("pull", "-q", "--rebase").returncode != 0:
+            git("rebase", "--abort")
+            print("pull:", git("status", "--short").stdout[-300:], flush=True)
         if git("push", "-q").returncode == 0:
             return
         time.sleep(5 + 5 * essai)
