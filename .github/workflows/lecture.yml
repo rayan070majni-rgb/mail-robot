@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main      # latest data, not the commit of the moment the run was queued
       - run: python3 lecture.py ${{ inputs.essai && '--essai' || '' }}
         env:
           CLE_DONNEES: ${{ secrets.CLE_DONNEES }}

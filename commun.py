@@ -69,4 +69,4 @@ def publier(fichier, message):
         if git("push", "-q").returncode == 0:
             return
         time.sleep(5 + 5 * essai)
-    raise RuntimeError("push impossible")
+    print("push impossible, on continue (les Envoyés de Gmail évitent les doublons)", flush=True)

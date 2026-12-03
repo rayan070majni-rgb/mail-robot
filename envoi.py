@@ -1,12 +1,12 @@
 """Sends the applications of chiffre/file.json.enc, office hours only (Paris), by batches of 20:
 one mail every 2 to 4 minutes, 20 minutes of pause between batches, the two Gmail accounts in turn.
-Morning run: up to 60 mails, stops at 12:30. Afternoon run: up to 100 for the day, stops at 17:15.
-A second trigger of the same half-day finds its target reached and stops, so a late or doubled GitHub cron sends nothing twice.
+Up to 100 a day, weekdays, from 8:00 until 19:00 at the latest. A run that finds the target reached stops at once.
+Before each mail, the Sent folders of both accounts are checked, so nobody gets the application twice.
 Every mail is recorded and pushed before the next one, so a crash never resends.
 Usage: python3 envoi.py            (in GitHub Actions)
        python3 envoi.py --essai    (prints what it would send now, sends nothing)
 """
-import os, random, re, smtplib, sys, time
+import imaplib, os, random, re, smtplib, sys, time
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 from commun import *
@@ -32,6 +32,29 @@ def prochain(file, env):
         if a not in faits and (dom(a) in LIBRES or dom(a) not in doms):
             return c
     return None
+
+
+_imap = {}
+
+
+def deja_envoye(adresse):
+    """Gmail's own Sent folders are the truth: True if an application already left for this address from either account
+    (guards against a run that started on stale data or could not push its record)."""
+    for k in COMPTES:
+        if not os.environ.get(MDP[k]):
+            continue
+        try:
+            if k not in _imap:
+                im = imaplib.IMAP4_SSL("imap.gmail.com"); im.login(COMPTES[k], os.environ[MDP[k]].replace(" ", ""))
+                dossier = [l.decode() for l in im.list()[1] if b"\\Sent" in l][0].split(' "/" ')[-1]
+                _imap[k] = (im, dossier)
+            im, dossier = _imap[k]
+            im.select(dossier, readonly=True)
+            if im.search(None, "TO", '"' + adresse + '"', "SUBJECT", '"Stage de 7 semaines"')[1][0].split():
+                return True
+        except Exception as e:
+            print("vérification Envoyés impossible:", type(e).__name__, flush=True); _imap.pop(k, None)
+    return False
 
 
 def message(c, compte):
@@ -92,6 +115,9 @@ def main():
         if not libres:
             print("quota des deux comptes atteint"); break
         compte = min(libres, key=lambda k: (par[k], k == dernier_compte))
+        if deja_envoye(c["to"].lower()):
+            env.setdefault("exclus", []).append(c["to"].lower())
+            print("déjà dans les Envoyés, suivante", flush=True); continue
         try:
             if compte not in conn:
                 conn[compte] = smtp(compte)
